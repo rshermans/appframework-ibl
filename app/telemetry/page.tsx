@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/db'
 import { auth } from '@/lib/auth'
-import { headers } from 'next/headers'
+import { cookies, headers } from 'next/headers'
+import { ADMIN_COOKIE, isAdminConfigured, verifyAdminToken } from '@/lib/adminAuth'
 import { getMessage, type Locale } from '@/lib/i18n'
 import { Prisma } from '@prisma/client'
 
@@ -13,6 +14,7 @@ type PageProps = {
     period?: string | string[]
     stage?: string | string[]
     eventType?: string | string[]
+    admin?: string | string[]
   }
 }
 
@@ -81,13 +83,13 @@ export default async function TelemetryDashboardPage({ searchParams }: PageProps
       : 'all'
   const selectedStageNumber = Number(selectedStage)
 
-  // Telemetry exposes per-session student data: require a signed-in user, and
-  // restrict to TELEMETRY_ADMIN_EMAILS (comma separated) when that is configured.
+  // Telemetry exposes what people wrote: only the master password (ADMIN_PASSWORD) or an email
+  // listed in TELEMETRY_ADMIN_EMAILS gets in. With neither configured, nobody does.
+  const isAdmin = verifyAdminToken(cookies().get(ADMIN_COOKIE)?.value)
+  const adminState = getSingleValue(searchParams?.admin)
   let sessionEmail: string | null = null
-  let signedIn = false
   try {
     const session = await auth()
-    signedIn = Boolean(session?.user)
     sessionEmail = session?.user?.email?.toLowerCase() ?? null
   } catch (error) {
     console.error('[Telemetry] auth() failed', error)
@@ -96,9 +98,7 @@ export default async function TelemetryDashboardPage({ searchParams }: PageProps
     .split(',')
     .map((email) => email.trim().toLowerCase())
     .filter(Boolean)
-  const isAllowed = adminEmails.length > 0
-    ? Boolean(sessionEmail && adminEmails.includes(sessionEmail))
-    : signedIn
+  const isAllowed = isAdmin || Boolean(sessionEmail && adminEmails.includes(sessionEmail))
 
   if (!isAllowed) {
     const pt = locale === 'pt-PT'
@@ -108,11 +108,23 @@ export default async function TelemetryDashboardPage({ searchParams }: PageProps
           <h1 className="font-display text-xl font-bold text-slate-900">
             {pt ? 'Acesso restrito' : 'Restricted access'}
           </h1>
-          <p className="mt-2 text-sm text-slate-600">
-            {signedIn
-              ? (pt ? 'A sua conta não tem permissão para ver a telemetria.' : 'Your account is not allowed to view telemetry.')
-              : (pt ? 'Inicie sessão com Google na página inicial para ver a telemetria.' : 'Sign in with Google on the home page to view telemetry.')}
-          </p>
+          {isAdminConfigured() ? (
+            <form method="post" action="/api/admin/login" className="mt-4 space-y-3 text-left">
+              <label className="block text-sm font-medium text-slate-700">
+                {pt ? 'Senha de administrador' : 'Admin password'}
+                <input type="password" name="password" required autoComplete="current-password" className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
+              </label>
+              <button type="submit" className="w-full rounded-md bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800">
+                {pt ? 'Entrar como administrador' : 'Sign in as admin'}
+              </button>
+              {adminState === 'denied' && <p role="alert" className="text-sm text-red-700">{pt ? 'Senha incorreta.' : 'Wrong password.'}</p>}
+              {adminState === 'wait' && <p role="alert" className="text-sm text-red-700">{pt ? 'Demasiadas tentativas. Aguarde 10 minutos.' : 'Too many attempts. Wait 10 minutes.'}</p>}
+            </form>
+          ) : (
+            <p className="mt-2 text-sm text-slate-600">
+              {pt ? 'O acesso de administrador ainda não está configurado no servidor (ADMIN_PASSWORD, com 12 caracteres ou mais).' : 'Admin access is not configured on the server yet (ADMIN_PASSWORD, 12 characters or more).'}
+            </p>
+          )}
           <a href="/" className="mt-5 inline-block rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800">
             {pt ? 'Voltar ao inicio' : 'Back to home'}
           </a>
@@ -261,6 +273,18 @@ export default async function TelemetryDashboardPage({ searchParams }: PageProps
             <div>
               <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">{t('telemetry.title')}</h1>
               <p className="mt-1 text-slate-500">{t('telemetry.subtitle')}</p>
+              {isAdmin && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <a href="/api/admin/export" className="rounded-md bg-blue-700 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-800">
+                    {locale === 'pt-PT' ? 'Descarregar dados (CSV)' : 'Download data (CSV)'}
+                  </a>
+                  <form method="post" action="/api/admin/logout">
+                    <button type="submit" className="rounded-md border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700">
+                      {locale === 'pt-PT' ? 'Sair' : 'Sign out'}
+                    </button>
+                  </form>
+                </div>
+              )}
             </div>
             <span className="rounded-xl bg-slate-100 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-slate-700">
               {t('telemetry.windowLabel', { count: totalEvents })}
