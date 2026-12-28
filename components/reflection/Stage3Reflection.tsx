@@ -7,8 +7,9 @@ import EthicalTip from '@/components/EthicalTip'
 import StepSelfAssessment from './StepSelfAssessment'
 import StepReflection from './StepReflection'
 import StepExtension from './StepExtension'
+import StepKnowledgeMap from './StepKnowledgeMap'
 
-type ReflectionSubStep = 'hub' | 'self' | 'reflect' | 'extend'
+type ReflectionSubStep = 'hub' | 'map' | 'self' | 'reflect' | 'extend'
 
 const STEPS: Array<{
   id: ReflectionSubStep
@@ -19,6 +20,7 @@ const STEPS: Array<{
   descPt: string
   descEn: string
 }> = [
+  { id: 'map',     emoji: '🗺️', badge: 'S3-Map',    labelPt: 'Mapa do Conhecimento', labelEn: 'Knowledge Map',            descPt: 'Fontes, afirmações, conceitos e a sua ficha', descEn: 'Sources, claims, concepts and your card' },
   { id: 'self',    emoji: '🪞', badge: 'S3-Self',    labelPt: 'Auto-Avaliação',        labelEn: 'Self-Assessment',          descPt: 'Dê uma nota de 1 a 5 a cada dimensão R1–R8', descEn: 'Rate each dimension R1–R8 from 1 to 5' },
   { id: 'reflect', emoji: '📓', badge: 'S3-Diary', labelPt: 'Diário Reflexivo',    labelEn: 'Reflective Journal',       descPt: 'Responda a 3 perguntas sobre o que aprendeu',   descEn: 'Answer 3 questions about what you learned' },
   { id: 'extend',  emoji: '🔭', badge: 'S3-Extend',  labelPt: 'Planeador de Extensão', labelEn: 'Inquiry Extension Planner', descPt: 'Deteção de lacunas e 3 caminhos possíveis',   descEn: 'Gap detection and 3 extension paths' },
@@ -26,13 +28,14 @@ const STEPS: Array<{
 
 export default function Stage3Reflection() {
   const { locale, t } = useI18n()
-  const { setStage, selfAssessment, reflectionJournal, extensionPlan, finalResearchQuestion } =
+  const { setStage, selfAssessment, reflectionJournal, extensionPlan, finalResearchQuestion, knowledgeCard } =
     useWizardStore()
   const [activeSubStep, setActiveSubStep] = useState<ReflectionSubStep>('hub')
   const isPortuguese = locale === 'pt-PT'
 
   const isDone: Record<ReflectionSubStep, boolean> = {
     hub:     false,
+    map:     Object.values(knowledgeCard).some((value) => value.trim()),
     self:    selfAssessment !== null,
     reflect: reflectionJournal.length > 0,
     extend:  extensionPlan !== null,
@@ -41,6 +44,7 @@ export default function Stage3Reflection() {
   if (activeSubStep !== 'hub') {
     const back = () => setActiveSubStep('hub')
     switch (activeSubStep) {
+      case 'map':     return <div className="space-y-6 mt-6"><StepKnowledgeMap onBack={back} /></div>
       case 'self':    return <div className="space-y-6 mt-6"><StepSelfAssessment onBack={back} /></div>
       case 'reflect': return <div className="space-y-6 mt-6"><StepReflection onBack={back} /></div>
       case 'extend':  return <div className="space-y-6 mt-6"><StepExtension onBack={back} /></div>
@@ -120,7 +124,7 @@ export default function Stage3Reflection() {
       </div>
 
       {/* Step cards */}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {STEPS.map((step) => (
           <button
             key={step.id}

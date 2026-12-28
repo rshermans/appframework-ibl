@@ -39,6 +39,8 @@ export const useWizardStore = create<WizardState>()(
   multimodalOutputs: {},
   evidenceFidelityScore: null,
   peerReviews: [],
+  knowledgeCard: { when: '', steps: '', limits: '', verify: '' },
+  conceptDecisions: {},
   selfAssessment: null,
   reflectionJournal: [],
   extensionPlan: null,
@@ -179,6 +181,12 @@ export const useWizardStore = create<WizardState>()(
     set({ evidenceFidelityScore }),
 
   // Stage 3 — Reflection
+  setKnowledgeCard: (patch) =>
+    set((state) => ({ knowledgeCard: { ...state.knowledgeCard, ...patch } })),
+
+  setConceptDecision: (conceptId, decision) =>
+    set((state) => ({ conceptDecisions: { ...state.conceptDecisions, [conceptId]: decision } })),
+
   setPeerReviews: (peerReviews) =>
     set({ peerReviews }),
 
@@ -237,6 +245,8 @@ export const useWizardStore = create<WizardState>()(
         multimodalOutputs: {},
         evidenceFidelityScore: null,
         peerReviews: [],
+        knowledgeCard: { when: '', steps: '', limits: '', verify: '' },
+        conceptDecisions: {},
         selfAssessment: null,
         reflectionJournal: [],
         extensionPlan: null,
@@ -273,6 +283,8 @@ export const useWizardStore = create<WizardState>()(
         multimodalOutputs: state.multimodalOutputs,
         evidenceFidelityScore: state.evidenceFidelityScore,
         peerReviews: state.peerReviews,
+        knowledgeCard: state.knowledgeCard,
+        conceptDecisions: state.conceptDecisions,
         selfAssessment: state.selfAssessment,
         reflectionJournal: state.reflectionJournal,
         extensionPlan: state.extensionPlan,

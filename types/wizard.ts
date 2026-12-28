@@ -9,6 +9,8 @@ import type {
   KnowledgeStructure,
   OralPresentation,
   PeerReview,
+  KnowledgeCard,
+  ConceptDecision,
   PodcastScript,
   PosterDraft,
   ExtensionPath,
@@ -128,6 +130,10 @@ export interface WizardState {
   evidenceFidelityScore: number | null
 
   // Stage 3 — Reflection
+  knowledgeCard: KnowledgeCard
+  conceptDecisions: Record<string, ConceptDecision>
+  setKnowledgeCard: (patch: Partial<KnowledgeCard>) => void
+  setConceptDecision: (conceptId: string, decision: ConceptDecision) => void
   peerReviews: PeerReview[]
   selfAssessment: SelfAssessmentRecord | null
   reflectionJournal: ReflectionEntry[]
