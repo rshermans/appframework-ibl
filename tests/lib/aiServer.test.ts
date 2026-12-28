@@ -80,11 +80,15 @@ describe('model selection', () => {
 
 describe('callChatGPT', () => {
   const create = vi.fn()
+  const chat = vi.fn()
   beforeEach(() => {
     vi.resetModules()
     create.mockReset()
     delete process.env.OPENAI_MODEL
-    vi.doMock('openai', () => ({ default: class { responses = { create } } }))
+    chat.mockReset()
+    delete process.env.DEEPSEEK_API_KEY
+    delete process.env.DEEPSEEK_MODEL
+    vi.doMock('openai', () => ({ default: class { responses = { create }; chat = { completions: { create: chat } } } }))
   })
   afterEach(() => vi.doUnmock('openai'))
 
@@ -128,5 +132,57 @@ describe('callChatGPT', () => {
     create.mockResolvedValueOnce({ output_text: '{"ok":2}', usage: { total_tokens: 3 } })
     await callChatGPT('s', 'u', 'step2')
     expect(create.mock.calls.at(-1)?.[0].model).toBe('gpt-5.6-luna') // gpt-6-luna is not retried on the next call
+  })
+
+  it('stops at once on a rejected key and never repeats the key fragment', async () => {
+    create.mockRejectedValue(Object.assign(new Error('401 Incorrect API key provided: sk-proj-****3m8F'), { status: 401 }))
+    const { callChatGPT, callChatGPTText, INVALID_KEY_MESSAGE } = await import('@/lib/ai')
+    await expect(callChatGPT('s', 'u', 'step0_generate')).rejects.toThrow(INVALID_KEY_MESSAGE)
+    expect(create).toHaveBeenCalledTimes(1)
+    await expect(callChatGPTText('s', 'u')).rejects.toThrow(INVALID_KEY_MESSAGE)
+    expect(INVALID_KEY_MESSAGE).not.toContain('sk-')
+  })
+
+  describe('DeepSeek as second provider', () => {
+    const reply = { choices: [{ message: { content: '{"ok":true}' } }], usage: { total_tokens: 5 } }
+    afterEach(() => { delete process.env.DEEPSEEK_API_KEY })
+
+    it('is never called while OpenAI works', async () => {
+      process.env.DEEPSEEK_API_KEY = 'test'
+      create.mockResolvedValueOnce({ output_text: '{"a":1}' })
+      const { callChatGPT } = await import('@/lib/ai')
+      await callChatGPT('s', 'u', 'step2')
+      expect(chat).not.toHaveBeenCalled()
+    })
+
+    it('answers when the OpenAI key is rejected, in non-thinking JSON mode', async () => {
+      process.env.DEEPSEEK_API_KEY = 'test'
+      create.mockRejectedValue(Object.assign(new Error('401'), { status: 401 }))
+      chat.mockResolvedValue(reply)
+      const { callChatGPT, callChatGPTText } = await import('@/lib/ai')
+      await expect(callChatGPT('s', 'u', 'step2')).resolves.toMatchObject({ content: '{"ok":true}', model: 'deepseek-flash', tokens: 5 })
+      expect(create).toHaveBeenCalledTimes(1)
+      expect(chat.mock.calls[0][0]).toMatchObject({ response_format: { type: 'json_object' }, thinking: { type: 'disabled' } })
+      await callChatGPTText('s', 'u')
+      expect(chat.mock.calls[1][0].response_format).toBeUndefined()
+    })
+
+    it('answers after all OpenAI models fail', async () => {
+      process.env.DEEPSEEK_API_KEY = 'test'
+      create.mockRejectedValue(new Error('boom'))
+      chat.mockResolvedValue(reply)
+      const { callChatGPT } = await import('@/lib/ai')
+      expect((await callChatGPT('s', 'u', 'step2')).model).toBe('deepseek-flash')
+    })
+
+    it('reports both failures without repeating any key text', async () => {
+      process.env.DEEPSEEK_API_KEY = 'test'
+      create.mockRejectedValue(Object.assign(new Error('401 sk-proj-abc'), { status: 401 }))
+      chat.mockRejectedValue(Object.assign(new Error('401 sk-deep-xyz'), { status: 401 }))
+      const { callChatGPT } = await import('@/lib/ai')
+      const error = await callChatGPT('s', 'u', 'step2').catch((e: Error) => e.message)
+      expect(error).toContain('DeepSeek: key rejected (401)')
+      expect(error).not.toMatch(/sk-/)
+    })
   })
 })

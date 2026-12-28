@@ -1,6 +1,7 @@
 import OpenAI from 'openai'
 import { withTimeout, TimeoutError, isAbortedError } from '@/lib/timeoutHelper'
 import { API_CONFIG, getTimeRemaining, canContinueProcessing } from '@/lib/apiTimeout'
+import { callDeepSeek, describeDeepSeekFailure, isDeepSeekConfigured } from '@/lib/deepseek'
 import { chooseModel, getNextFallbackModel, isReasoningModel, modelLogTag, type ModelSelection } from '@/lib/modelSelector'
 
 const apiKey = process.env.OPENAI_API_KEY
@@ -53,6 +54,9 @@ export interface ChatOptions {
   attemptTimeoutMs?: number
 }
 
+/** Time kept free for the DeepSeek fallback when it is configured. */
+const DEEPSEEK_RESERVE_MS = 8000
+
 /** Models the API said do not exist for this key: skipped for the life of the server instance. */
 const unavailableModels = new Set<string>()
 
@@ -63,6 +67,13 @@ const isModelMissing = (error: unknown): boolean => {
   const e = error as { status?: number; code?: string; message?: string } | null
   return e?.status === 404 || e?.code === 'model_not_found' || /model.*(does not exist|not found)/i.test(e?.message ?? '')
 }
+
+/** A rejected key fails every model alike, and the provider's text echoes part of the key: never pass it on. */
+export const INVALID_KEY_MESSAGE =
+  'A chave da OpenAI foi rejeitada (401). Quem gere a aplicação deve atualizar OPENAI_API_KEY no servidor e voltar a publicar. / ' +
+  'The OpenAI API key was rejected (401). The administrator must update OPENAI_API_KEY on the server and redeploy.'
+
+const isAuthError = (error: unknown): boolean => (error as { status?: number } | null)?.status === 401
 
 /** Total time one call may spend across all fallback models (the route allows ~25s). */
 const CALL_BUDGET_MS = API_CONFIG.FUNCTION_TIMEOUT_MS - 3000
@@ -81,6 +92,9 @@ export async function callChatGPT(
   const input = buildJsonInput(userMessage)
 
   // Pick the primary model based on step complexity
+  const openaiBudget = CALL_BUDGET_MS - (isDeepSeekConfigured() ? DEEPSEEK_RESERVE_MS : 0)
+  let keyRejected = false
+
   let selection = chooseModel(stepId)
   if (failedModels.has(selection.model)) selection = getNextFallbackModel(stepId, failedModels) ?? selection
   console.log(`🤖 [ChatGPT] Step: ${stepId} → Model: ${modelLogTag(selection)}`)
@@ -94,7 +108,7 @@ export async function callChatGPT(
       console.log(`[ChatGPT] Attempting ${modelLogTag(selection)} with JSON format...`)
       // Each attempt gets at most what is left of the budget, so a slow first model
       // cannot starve the fallback (that produced "Request timeout after 25000ms").
-      const remaining = CALL_BUDGET_MS - (Date.now() - startTime)
+      const remaining = openaiBudget - (Date.now() - startTime)
       const attemptTimeout = Math.max(
         3000,
         Math.min(options.attemptTimeoutMs ?? (selection.complexity === 'fast' ? 10000 : 15000), remaining - 2000)
@@ -128,7 +142,7 @@ export async function callChatGPT(
             max_output_tokens: 3000 + (reasoning ? REASONING_HEADROOM_TOKENS : 0),
             ...(reasoning ? { reasoning: { effort: 'low' as const } } : {}),
           }),
-          { timeoutMs: 12000 }
+          { timeoutMs: Math.max(3000, Math.min(12000, openaiBudget - (Date.now() - startTime))) }
         )
         content = extractResponseText(retryResponse)
       }
@@ -143,6 +157,11 @@ export async function callChatGPT(
       failureReasons.push(`${model}: empty output${response.incomplete_details?.reason ? ` (${response.incomplete_details.reason})` : ''}`)
       failedModels.add(model)
     } catch (error) {
+      if (isAuthError(error)) {
+        console.error('[ChatGPT] ❌ OPENAI_API_KEY rejected (401): no model can succeed')
+        keyRejected = true
+        break
+      }
       const errMsg = error instanceof Error ? error.message : String(error)
       console.warn(`[ChatGPT] ${model} failed: ${errMsg}`)
       failureReasons.push(`${model}: ${errMsg.slice(0, 160)}`)
@@ -151,7 +170,7 @@ export async function callChatGPT(
     }
 
     // ── Try next model in fallback chain ──
-    if (!canContinueProcessing(startTime, 4000)) {
+    if (!canContinueProcessing(startTime, 4000) || openaiBudget - (Date.now() - startTime) < 3000) {
       console.error(`[ChatGPT] Timeout budget exhausted after ${Date.now() - startTime}ms. Tried: ${[...failedModels].join(', ')}`)
       break
     }
@@ -166,7 +185,31 @@ export async function callChatGPT(
     console.log(`[ChatGPT] 🔄 Switching to fallback: ${modelLogTag(selection)}`)
   }
 
-  // All models failed
+  // All OpenAI models failed: try the second provider, if there is one
+  if (isDeepSeekConfigured()) {
+    try {
+      const result = await callDeepSeek({
+        system: instructions,
+        user: input,
+        maxTokens:
+          options.maxOutputTokens ??
+          (selection.complexity === 'heavy' ? 3000 : selection.complexity === 'fast' ? 1500 : 2000),
+        timeoutMs: Math.max(3000, Math.min(15000, CALL_BUDGET_MS - (Date.now() - startTime) - 500)),
+        json: true,
+      })
+      console.log(`[ChatGPT] ✅ Fallback provider ${result.model} — ${Date.now() - startTime}ms`)
+      return result
+    } catch (error) {
+      failureReasons.push(describeDeepSeekFailure(error))
+      console.error(`[ChatGPT] ${failureReasons[failureReasons.length - 1]}`)
+    }
+  }
+
+  if (keyRejected) {
+    const deepseek = failureReasons.find((reason) => reason.startsWith('DeepSeek'))
+    throw new Error(deepseek ? `${INVALID_KEY_MESSAGE} ${deepseek}` : INVALID_KEY_MESSAGE)
+  }
+
   const totalTime = Date.now() - startTime
   const failedList = Array.from(failedModels).join(', ')
   console.error(`[ChatGPT] ❌ ALL MODELS EXHAUSTED after ${totalTime}ms. Tried: [${failedList}]`)
@@ -189,6 +232,7 @@ export async function callChatGPTText(
 ): Promise<{ content: string; tokens: number; model: string }> {
   const startTime = Date.now()
   const failedModels = new Set<string>()
+  let keyRejected = false
 
   let selection = chooseModel(stepId)
   console.log(`🤖 [ChatGPTText] Step: ${stepId} → Model: ${modelLogTag(selection)}`)
@@ -218,6 +262,11 @@ export async function callChatGPTText(
       console.warn(`[ChatGPTText] ${model} returned empty content`)
       failedModels.add(model)
     } catch (error) {
+      if (isAuthError(error)) {
+        console.error('[ChatGPTText] ❌ OPENAI_API_KEY rejected (401)')
+        keyRejected = true
+        break
+      }
       const errMsg = error instanceof Error ? error.message : String(error)
       console.warn(`[ChatGPTText] ${model} failed: ${errMsg}`)
       failedModels.add(model)
@@ -232,6 +281,21 @@ export async function callChatGPTText(
     console.log(`[ChatGPTText] 🔄 Switching to fallback: ${modelLogTag(selection)}`)
   }
 
+  if (isDeepSeekConfigured()) {
+    try {
+      return await callDeepSeek({
+        system: systemPrompt,
+        user: userMessage,
+        maxTokens: maxOutputTokens,
+        timeoutMs: Math.max(3000, Math.min(12000, CALL_BUDGET_MS - (Date.now() - startTime) - 500)),
+        json: false,
+      })
+    } catch (error) {
+      console.error(`[ChatGPTText] ${describeDeepSeekFailure(error)}`)
+    }
+  }
+
+  if (keyRejected) throw new Error(INVALID_KEY_MESSAGE)
   throw new Error(`ChatGPTText failed: all models exhausted. Step: ${stepId}`)
 }
 
