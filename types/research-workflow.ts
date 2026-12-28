@@ -274,3 +274,13 @@ export interface WorkflowStepContract {
   humanDecisionRequired: boolean
   defaultMode?: PromptMode
 }
+
+/** Stage 3 knowledge card, written by the learner (same anatomy as an agent skill). */
+export interface KnowledgeCard {
+  when: string
+  steps: string
+  limits: string
+  verify: string
+}
+
+export type ConceptDecision = 'accepted' | 'rejected'
