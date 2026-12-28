@@ -141,6 +141,7 @@ Respond with valid JSON only:
       "strengths": ["Strength 1"],
       "weaknesses": ["Weakness 1"],
       "risks": ["Risk 1"],
+      "feasibility": "One short sentence on feasibility in 3-6 weeks",
       "score": 4
     }
   ],

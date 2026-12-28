@@ -8,6 +8,24 @@ import StepHeader from '@/components/StepHeader'
 import { parseAiJson } from '@/lib/parseAiJson'
 import { safeFetch } from '@/lib/safeFetch'
 
+/** What each mode really returns: keep in step with the `rq_analysis` prompts. */
+const MODES = [
+  {
+    value: 'quick',
+    whenPt: 'Para uma primeira triagem, quando ainda está a explorar.',
+    whenEn: 'For a first pass, while you are still exploring.',
+    getsPt: 'um ponto forte, um ponto fraco, uma pontuação e a recomendação final.',
+    getsEn: 'one strength, one weakness, a score and the final recommendation.',
+  },
+  {
+    value: 'advanced',
+    whenPt: 'Para decidir com fundamento antes de fixar a pergunta. Demora mais.',
+    whenEn: 'To decide on solid grounds before fixing the question. Takes longer.',
+    getsPt: 'tipo de pergunta, pontos fortes e fracos, riscos, viabilidade em 3 a 6 semanas, pontuação e a recomendação final.',
+    getsEn: 'question type, strengths and weaknesses, risks, feasibility in 3 to 6 weeks, a score and the final recommendation.',
+  },
+] as const
+
 export default function Step1A() {
   const { locale, t } = useI18n()
   const { selectedRQs, setComparisonResult, setWorkflowStep, setAnalysis } = useWizardStore()
@@ -56,7 +74,16 @@ export default function Step1A() {
         }>(payload.output)
         const comparisonResult: ComparisonResult = {
           mode,
-          comparisons: Array.isArray(parsed?.comparisons) ? parsed.comparisons : [],
+          // The model writes snake_case; keep only well-formed entries.
+          comparisons: (Array.isArray(parsed?.comparisons) ? parsed.comparisons : [])
+            .filter((entry) => typeof entry?.question === 'string')
+            .map((entry) => ({
+              ...entry,
+              epistemicType: entry.epistemicType ?? (entry as { epistemic_type?: string }).epistemic_type,
+              strengths: Array.isArray(entry.strengths) ? entry.strengths : [],
+              weaknesses: Array.isArray(entry.weaknesses) ? entry.weaknesses : [],
+              risks: Array.isArray(entry.risks) ? entry.risks : undefined,
+            })),
           recommendedQuestion: parsed?.recommended_question || '',
           recommendationReason: parsed?.recommendation_reason || '',
         }
@@ -100,40 +127,27 @@ export default function Step1A() {
         </div>
       )}
 
-      <div className="flex items-center gap-6">
-        <label className="flex cursor-pointer items-center gap-2 text-sm">
-          <input
-            type="radio"
-            value="quick"
-            checked={mode === 'quick'}
-            onChange={() => setMode('quick')}
-          />
-          {t('steps.step1A.quick')}
-        </label>
-
-        <label className="flex cursor-pointer items-center gap-2 text-sm">
-          <input
-            type="radio"
-            value="advanced"
-            checked={mode === 'advanced'}
-            onChange={() => setMode('advanced')}
-          />
-          {t('steps.step1A.advanced')}
-        </label>
-      </div>
-
-      <div className="bg-[var(--surface_container_low)] p-4 text-sm text-[var(--on_surface)]">
-        <div className="font-semibold">{isPortuguese ? 'Modo selecionado' : 'Selected mode'}: {mode}</div>
-        <div className="mt-1 opacity-70 text-justified">
-          {mode === 'quick'
-            ? isPortuguese
-              ? 'Quick: mais rapido, menos profundidade analítica, bom para iterações iniciais.'
-              : 'Quick: faster and lighter analysis, useful for early iterations.'
-            : isPortuguese
-              ? 'Advanced: comparação profunda, mais detalhe epistémico e riscos de cada pergunta.'
-              : 'Advanced: deeper comparison with stronger epistemic analysis and risk breakdown.'}
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-semibold text-[var(--on_surface)]">
+          {isPortuguese ? 'Que análise quer?' : 'Which analysis do you want?'}
+        </legend>
+        <div className="grid gap-3 md:grid-cols-2">
+          {MODES.map((option) => (
+            <label
+              key={option.value}
+              className={`flex cursor-pointer gap-3 rounded-[var(--radius-md)] border-2 p-4 text-sm ${mode === option.value ? 'border-[var(--primary)] bg-[var(--surface_container_low)]' : 'border-[var(--outline_variant)]'}`}
+            >
+              <input type="radio" name="analysis-mode" value={option.value} checked={mode === option.value} onChange={() => setMode(option.value)} />
+              <span className="space-y-2">
+                <span className="block font-semibold text-[var(--on_surface)]">{t(`steps.step1A.${option.value}`)}</span>
+                <span className="block text-[var(--on_surface)]">{isPortuguese ? option.whenPt : option.whenEn}</span>
+                <span className="block text-xs text-[var(--on_surface_variant)]">{isPortuguese ? 'Recebe, por pergunta:' : 'You get, per question:'}</span>
+                <span className="block text-xs text-[var(--on_surface_variant)]">{isPortuguese ? option.getsPt : option.getsEn}</span>
+              </span>
+            </label>
+          ))}
         </div>
-      </div>
+      </fieldset>
 
       <button
         onClick={runAnalysis}

@@ -13,6 +13,7 @@ e este projeto segue [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Mind map (Markmap) e mapa conceptual desenhado como grafo; filtros e acesso da telemetria.
 
 ### Alterado
+- Etapa 1A: cada modo de análise diz o que devolve; a Etapa 1B passa a mostrar a comparação pergunta a pergunta (antes não aparecia).
 - Estágio 3: novo Mapa do Conhecimento (fontes, afirmações, conceitos, questões em aberto, produtos), ficha de conhecimento e exportação em Markdown para Obsidian; sem chamadas à IA, guardado no dispositivo.
 - DeepSeek como segundo fornecedor de IA (opcional, `DEEPSEEK_API_KEY`), usado só quando a OpenAI falha; política de privacidade atualizada.
 - Terminologia: barra superior com **Estágios** (PT) / **Stages** (EN); os passos passam a **Etapas** (PT) / **Steps** (EN) em toda a aplicação. Revisão de textos em PT-PT (rótulos em inglês traduzidos, acentos em falta, "Passo" → "Etapa").
