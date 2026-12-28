@@ -54,6 +54,7 @@ export interface QuestionComparisonEntry {
   strengths: string[]
   weaknesses: string[]
   risks?: string[]
+  feasibility?: string
   score: number
 }
 

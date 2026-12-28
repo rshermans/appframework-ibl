@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useWizardStore } from '@/store/wizardStore'
 import type { FinalResearchQuestion } from '@/types/research-workflow'
 import { useI18n } from '@/components/I18nProvider'
+import ComparisonDetails from '@/components/ComparisonDetails'
 import StepHeader from '@/components/StepHeader'
 import { parseAiJson } from '@/lib/parseAiJson'
 import { safeFetch } from '@/lib/safeFetch'
@@ -214,6 +215,8 @@ export default function Step1B() {
           {t('steps.step1B.noComparison')}
         </div>
       )}
+
+      {comparisonResult && <ComparisonDetails result={comparisonResult} pt={isPortuguese} />}
 
       <div className="bg-[var(--surface_container_low)] p-4">
         <div className="mb-2 text-sm font-semibold text-[var(--on_surface)]">
