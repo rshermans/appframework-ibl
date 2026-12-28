@@ -123,3 +123,13 @@ BEGIN
       FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
   END IF;
 END $$;
+
+-- Supabase publishes every table in "public" through its REST API, readable with the publishable key.
+-- Row level security with no policies closes that door. The app is not affected: Prisma connects as
+-- the table owner, which is not subject to it.
+ALTER TABLE "Project" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "ProjectInteraction" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "User" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "Account" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "Session" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "VerificationToken" ENABLE ROW LEVEL SECURITY;
