@@ -8,6 +8,7 @@ e este projeto segue [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Não lançado]
 
 ### Corrigido
+- Chave da OpenAI rejeitada (401): falha imediata, com mensagem clara e sem mostrar partes da chave (antes tentava os 4 modelos).
 - Login Google: provider só registado com credenciais, sessão JWT, erros visíveis (ver `docs/AUTH_GOOGLE_SETUP.md`).
 - Mind map (Markmap) e mapa conceptual desenhado como grafo; filtros e acesso da telemetria.
 

@@ -129,4 +129,13 @@ describe('callChatGPT', () => {
     await callChatGPT('s', 'u', 'step2')
     expect(create.mock.calls.at(-1)?.[0].model).toBe('gpt-5.6-luna') // gpt-6-luna is not retried on the next call
   })
+
+  it('stops at once on a rejected key and never repeats the key fragment', async () => {
+    create.mockRejectedValue(Object.assign(new Error('401 Incorrect API key provided: sk-proj-****3m8F'), { status: 401 }))
+    const { callChatGPT, callChatGPTText, INVALID_KEY_MESSAGE } = await import('@/lib/ai')
+    await expect(callChatGPT('s', 'u', 'step0_generate')).rejects.toThrow(INVALID_KEY_MESSAGE)
+    expect(create).toHaveBeenCalledTimes(1)
+    await expect(callChatGPTText('s', 'u')).rejects.toThrow(INVALID_KEY_MESSAGE)
+    expect(INVALID_KEY_MESSAGE).not.toContain('sk-')
+  })
 })

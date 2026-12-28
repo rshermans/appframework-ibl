@@ -64,6 +64,13 @@ const isModelMissing = (error: unknown): boolean => {
   return e?.status === 404 || e?.code === 'model_not_found' || /model.*(does not exist|not found)/i.test(e?.message ?? '')
 }
 
+/** A rejected key fails every model alike, and the provider's text echoes part of the key: never pass it on. */
+export const INVALID_KEY_MESSAGE =
+  'A chave da OpenAI foi rejeitada (401). Quem gere a aplicação deve atualizar OPENAI_API_KEY no servidor e voltar a publicar. / ' +
+  'The OpenAI API key was rejected (401). The administrator must update OPENAI_API_KEY on the server and redeploy.'
+
+const isAuthError = (error: unknown): boolean => (error as { status?: number } | null)?.status === 401
+
 /** Total time one call may spend across all fallback models (the route allows ~25s). */
 const CALL_BUDGET_MS = API_CONFIG.FUNCTION_TIMEOUT_MS - 3000
 
@@ -143,6 +150,10 @@ export async function callChatGPT(
       failureReasons.push(`${model}: empty output${response.incomplete_details?.reason ? ` (${response.incomplete_details.reason})` : ''}`)
       failedModels.add(model)
     } catch (error) {
+      if (isAuthError(error)) {
+        console.error('[ChatGPT] ❌ OPENAI_API_KEY rejected (401): no model can succeed')
+        throw new Error(INVALID_KEY_MESSAGE)
+      }
       const errMsg = error instanceof Error ? error.message : String(error)
       console.warn(`[ChatGPT] ${model} failed: ${errMsg}`)
       failureReasons.push(`${model}: ${errMsg.slice(0, 160)}`)
@@ -218,6 +229,10 @@ export async function callChatGPTText(
       console.warn(`[ChatGPTText] ${model} returned empty content`)
       failedModels.add(model)
     } catch (error) {
+      if (isAuthError(error)) {
+        console.error('[ChatGPTText] ❌ OPENAI_API_KEY rejected (401)')
+        throw new Error(INVALID_KEY_MESSAGE)
+      }
       const errMsg = error instanceof Error ? error.message : String(error)
       console.warn(`[ChatGPTText] ${model} failed: ${errMsg}`)
       failedModels.add(model)
