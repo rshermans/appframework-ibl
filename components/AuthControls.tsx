@@ -6,8 +6,8 @@ import { useEffect, useState } from 'react'
 
 const AUTH_ERRORS: Record<string, { pt: string; en: string }> = {
   Configuration: {
-    pt: 'Login indisponível: configuração do servidor incompleta (AUTH_SECRET / credenciais Google).',
-    en: 'Sign-in unavailable: incomplete server configuration (AUTH_SECRET / Google credentials).',
+    pt: 'Login indisponível: erro na configuração do servidor (base de dados, AUTH_SECRET ou credenciais Google). Avise quem gere a aplicação.',
+    en: 'Sign-in unavailable: server configuration error (database, AUTH_SECRET or Google credentials). Please tell the administrator.',
   },
   AccessDenied: {
     pt: 'Acesso negado pela Google. Se a app esta em modo "Teste", adicione a sua conta como utilizador de teste na Google Cloud Console.',
