@@ -49,8 +49,8 @@ export default function PrivacyPage() {
           <h2 className="text-base font-semibold">{pt ? '3. IA e transferência internacional' : '3. AI and international transfer'}</h2>
           <p>
             {pt
-              ? 'Quando usa funcionalidades de IA, partes do conteúdo podem ser enviadas para processamento por fornecedor externo de IA. Esta transferência pode ocorrer fora da UE.'
-              : 'When using AI features, parts of your content may be sent to an external AI provider for processing. This transfer may occur outside the EU.'}
+              ? 'Quando usa funcionalidades de IA, partes do conteúdo podem ser enviadas para processamento por fornecedores externos de IA: a OpenAI (principal) e, apenas quando esta falha, a DeepSeek, que trata os dados na China. Estas transferências ocorrem fora da UE. Não introduza dados pessoais, seus ou de terceiros, nos textos.'
+              : 'When using AI features, parts of your content may be sent to external AI providers for processing: OpenAI (primary) and, only when it fails, DeepSeek, which processes data in China. These transfers occur outside the EU. Do not put personal data, yours or anyone else\'s, in your texts.'}
           </p>
         </section>
 
