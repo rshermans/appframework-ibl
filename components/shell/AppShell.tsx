@@ -1,3 +1,4 @@
+import TelemetryObserver from '@/components/TelemetryObserver'
 import AiActivityBanner from '@/components/AiActivityBanner'
 
 /**
@@ -13,6 +14,7 @@ export default function AppShell({ topBar, children }: { topBar: React.ReactNode
         {children}
       </main>
       <AiActivityBanner />
+      <TelemetryObserver />
     </div>
   )
 }

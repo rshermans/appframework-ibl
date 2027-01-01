@@ -34,6 +34,11 @@ export default function PrivacyPage() {
               ? 'Tratamos dados inseridos no fluxo de investigação (tema, perguntas, evidências, saídas da IA), identificador de projeto e, se optar por login Google, email/nome/imagem de perfil.'
               : 'We process data entered in the research flow (topic, questions, evidence, AI outputs), project identifier, and if you choose Google login, your profile email/name/image.'}
           </p>
+          <p>
+            {pt
+              ? 'Com o consentimento de IA, registamos no servidor os textos enviados à IA com as respetivas respostas e o percurso na aplicação (etapas visitadas e ações como aprovar a pergunta final ou aceitar um conceito, em categorias e números). Se iniciar sessão com o Google, esses registos ficam associados à sua conta.'
+              : 'With your AI consent, we record on the server the texts sent to the AI with its answers, and your path through the app (steps visited and actions such as approving the final question or accepting a concept, as categories and numbers). If you sign in with Google, these records are linked to your account.'}
+          </p>
         </section>
 
         <section className="space-y-2 text-sm leading-7 text-[var(--on_surface)]">
